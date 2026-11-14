@@ -7,7 +7,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { BagIcon, CloseIcon, MenuIcon } from "@/components/ui/Icons";
 import { iconButton } from "@/components/ui/button";
 import { cart, cartCount, useCart } from "@/components/cart/store";
-import { NAV, SITE } from "@/lib/site";
+import { NAV } from "@/lib/site";
 import { Logo } from "./Logo";
 
 export function Header() {
@@ -20,8 +20,9 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-obsidian/85 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <div className="mx-auto flex h-header max-w-[1440px] items-center justify-between gap-4 px-gutter">
-        <Link href="/" aria-label={`${SITE.name}, home`} className="-ml-1 px-1 hover:brightness-125">
+        <Link href="/" className="-ml-1 px-1 hover:brightness-125">
           <Logo tagline priority />
+          <span className="sr-only">, home</span>
         </Link>
 
         <nav aria-label="Main" className="hidden md:block">

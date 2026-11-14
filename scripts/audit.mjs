@@ -186,8 +186,15 @@ async function checkLayout(page, where) {
   check(where, layout.brokenImages.length === 0, `${where}: no broken images${layout.brokenImages.length ? ` — ${layout.brokenImages.join(", ")}` : ""}`);
 }
 
+// Screenshots are evidence for a person to look at, not checks: a slow frame
+// under software WebGL must not stop the audit.
 const snap = async (page, name) => {
-  if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
+  if (!shots) return;
+  try {
+    await page.screenshot({ path: path.join(shots, `${name}.png`), timeout: 60_000 });
+  } catch {
+    notes.push(`screenshot "${name}" was skipped: the page did not paint a frame in time`);
+  }
 };
 
 function report(where, problems) {
