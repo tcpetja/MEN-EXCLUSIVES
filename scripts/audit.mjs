@@ -39,6 +39,7 @@ const VIEWPORTS = [
 const ROUTES = [
   { path: "/", name: "home", webgl: true },
   { path: "/bespoke", name: "bespoke", webgl: true },
+  { path: "/about", name: "about" },
   { path: "/collection", name: "collection" },
   { path: "/collection?line=black-tie&cloth=velvet", name: "collection-filtered" },
   { path: "/collection?line=wedding&cloth=velvet", name: "collection-empty" },
@@ -264,8 +265,9 @@ for (const viewport of ACTIVE_VIEWPORTS) {
     const guide = page.getByRole("dialog", { name: "Size Guide" });
     await guide.waitFor({ state: "visible" });
     await page.waitForTimeout(500);
-    await guide.getByText("Centimetres").click();
-    check(`bag${at}`, (await guide.locator("tbody tr").first().innerText()).includes("91"), "size guide converts inches to centimetres");
+    check(`bag${at}`, (await guide.locator("tbody tr").first().innerText()).includes("91"), "size guide opens in centimetres");
+    await guide.getByText("Inches").click();
+    check(`bag${at}`, /\b36\b.*\b30\b/s.test(await guide.locator("tbody tr").first().innerText()), "size guide converts centimetres to inches");
     await runAxe(page, `size-guide${at}`);
     await snap(page, `size-guide${at}`);
     await page.keyboard.press("Escape");
@@ -283,7 +285,7 @@ for (const viewport of ACTIVE_VIEWPORTS) {
     check(`bag${at}`, (await bag.locator("li").count()) === 1, "bag drawer opens with the suit in it");
     await bag.getByRole("button", { name: /Increase quantity/ }).click();
     check(`bag${at}`, (await bag.getByText("Quantity 2").count()) === 1, "quantity increases to 2");
-    check(`bag${at}`, (await bag.getByText("$3,700").count()) >= 1, "subtotal follows the quantity");
+    check(`bag${at}`, /R\s?15\s?000/.test(await bag.innerText()), "subtotal follows the quantity, in rand");
     await runAxe(page, `bag-drawer${at}`);
     await snap(page, `bag-drawer${at}`);
     await bag.getByRole("button", { name: /^Remove/ }).click();
@@ -358,7 +360,7 @@ for (const viewport of ACTIVE_VIEWPORTS) {
     const where = `booking${at}`;
     await page.getByRole("button", { name: "Choose a Date" }).click();
     check(where, await page.getByText("Choose the appointment you need").isVisible(), "step 1 will not continue without a service");
-    await page.locator("label", { hasText: "First Measurement" }).click();
+    await page.locator("label", { hasText: "Measurement & Fitting" }).click();
     await page.waitForURL(/service=measurement/);
     await runAxe(page, `booking-step1${at}`);
     await page.getByRole("button", { name: "Choose a Date" }).click();
@@ -460,8 +462,8 @@ for (const viewport of ACTIVE_VIEWPORTS) {
           .filter((h) => Number(getComputedStyle(h.parentElement).opacity) > 0.9)
           .map((h) => h.textContent);
       });
-    check(where, (await visibleHeading()).join() === "Cut for One Man at a Time", "hero opens on the headline");
-    const expected = ["The Cloth", "The Cut", "The Finish"];
+    check(where, (await visibleHeading()).join() === "Tailored for the Modern Gentleman", "hero opens on the headline");
+    const expected = ["Fabric Selection", "Tailoring & Craftsmanship", "A Great Suit Fits the Man’s Ambition"];
     for (let i = 1; i <= 3; i++) {
       await page.evaluate((y) => window.scrollTo(0, y), (range * i) / 3);
       await page.waitForTimeout(2600);

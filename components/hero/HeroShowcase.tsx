@@ -14,6 +14,7 @@ import {
 } from "framer-motion";
 import { WebGLBoundary, webglAvailable } from "@/components/suit/Stage";
 import { button } from "@/components/ui/button";
+import { STILLS } from "@/lib/products";
 import { usePrefersReducedMotion } from "@/lib/use-reduced-motion";
 
 const HeroScene = dynamic(() => import("./HeroScene"), { ssr: false });
@@ -21,27 +22,27 @@ const HeroScene = dynamic(() => import("./HeroScene"), { ssr: false });
 const CHAPTERS = [
   {
     id: "flagship",
-    rail: "The Flagship",
-    title: "Cut for One Man at a Time",
-    body: "Bespoke suits made by hand from a pattern drawn for you alone. This is the house flagship: obsidian wool, peak lapels, brushed gold.",
+    rail: "The Suit",
+    title: "Tailored for the Modern Gentleman",
+    body: "Dress to impress, because presence is everything. Our suits are crafted for men who understand true style.",
   },
   {
     id: "cloth",
-    rail: "The Cloth",
-    title: "The Cloth",
-    body: "Obsidian worsted from Biella, 280 g. A twill fine enough to vanish at arm’s length, and to show itself only when light rakes across it.",
+    rail: "The Fabric",
+    title: "Fabric Selection",
+    body: "Premium fabrics sourced globally, selected for texture, durability, and elegance. Each fabric sets the tone for a timeless, high-quality suit.",
   },
   {
     id: "cut",
-    rail: "The Cut",
-    title: "The Cut",
-    body: "A lightly padded shoulder, a suppressed waist, a sleeve pitched the way your arm hangs. Drawn on paper first, then in chalk on the cloth.",
+    rail: "The Tailoring",
+    title: "Tailoring & Craftsmanship",
+    body: "Each suit is crafted with meticulous attention to detail, ensuring perfect fit, comfort, and durability. Strong shoulders, defined lines.",
   },
   {
     id: "finish",
     rail: "The Finish",
-    title: "The Finish",
-    body: "Lapels rolled by hand, edges pick-stitched, buttons in brushed gold. Then it is pressed, and it is yours.",
+    title: "A Great Suit Fits the Man’s Ambition",
+    body: "The final suit is fitted and adjusted until it is not just worn, but experienced with confidence and sophistication.",
   },
 ] as const;
 
@@ -92,7 +93,7 @@ function Chapter({
             Design Your Suit
           </Link>
           <Link href="/book" className={button.secondary}>
-            Book a Measurement
+            Book a Fitting
           </Link>
         </div>
       )}
@@ -150,7 +151,7 @@ export function HeroShowcase() {
   const cueOpacity = useTransform(progress, [0, 0.06], [1, 0]);
   const poster = (
     <Image
-      src="/suits/hero.webp"
+      src={`${STILLS}/hero.webp`}
       alt=""
       width={1200}
       height={1200}
@@ -163,7 +164,7 @@ export function HeroShowcase() {
   return (
     <section
       ref={track}
-      aria-label="The flagship bespoke suit"
+      aria-label="The Men Exclusive suit"
       className="relative h-[420svh] motion-reduce:h-auto"
     >
       <div className="sticky top-header h-[calc(100svh-var(--spacing-header))] overflow-hidden motion-reduce:static motion-reduce:h-auto motion-reduce:overflow-visible">
@@ -171,9 +172,9 @@ export function HeroShowcase() {
         <div
           className="absolute inset-0 overflow-hidden motion-reduce:relative motion-reduce:h-[72svh]"
           role="img"
-          aria-label="The flagship suit on a tailor’s form: obsidian wool with peak lapels, a gold silk tie and brushed gold buttons. It turns and the light changes as you scroll."
+          aria-label="A Men Exclusive suit on a tailor’s form: black wool with peak lapels, a gold silk tie and gold buttons. It turns and the light changes as you scroll."
         >
-          <div className="absolute inset-0 bg-[radial-gradient(48%_52%_at_50%_30%,rgb(200_167_102/0.12),transparent_72%)] md:bg-[radial-gradient(34%_58%_at_70%_44%,rgb(200_167_102/0.12),transparent_72%)] motion-reduce:bg-[radial-gradient(40%_56%_at_50%_44%,rgb(200_167_102/0.12),transparent_72%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(48%_52%_at_50%_30%,rgb(163_131_54/0.2),transparent_72%)] md:bg-[radial-gradient(34%_58%_at_70%_44%,rgb(163_131_54/0.2),transparent_72%)] motion-reduce:bg-[radial-gradient(40%_56%_at_50%_44%,rgb(163_131_54/0.2),transparent_72%)]" />
           <div
             className={`absolute inset-0 flex -translate-y-[14%] justify-center transition-opacity duration-700 ease-press md:translate-x-[20%] md:translate-y-0 motion-reduce:translate-none ${ready ? "opacity-0" : "opacity-100"}`}
           >

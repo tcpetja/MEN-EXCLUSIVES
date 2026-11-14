@@ -60,7 +60,7 @@ export function CheckoutSummary() {
           book a time at the atelier.
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
-          <Link href="/book?service=fitting" className={button.primary}>
+          <Link href="/book?service=alterations" className={button.primary}>
             Book a Fitting
           </Link>
           <Link href="/collection" className={button.secondary}>

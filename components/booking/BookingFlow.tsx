@@ -212,9 +212,9 @@ export function BookingFlow() {
     const ics = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//Men Exclusives//Appointments//EN",
+      "PRODID:-//Men Exclusive//Appointments//EN",
       "BEGIN:VEVENT",
-      `UID:${confirmed.reference}@menexclusives`,
+      `UID:${confirmed.reference}@menexclusive`,
       `DTSTART:${start}`,
       `DURATION:PT${minutes}M`,
       `SUMMARY:${confirmed.service} at ${SITE.name}`,
@@ -242,7 +242,7 @@ export function BookingFlow() {
         </p>
         <PocketLabel {...confirmed} />
         <p className="tabular mx-auto mt-8 max-w-[48ch] text-center text-body-sm text-ash">
-          {SITE.atelier.name}, {SITE.atelier.street}. Times are local to the atelier.
+          {SITE.atelier.name}, {SITE.atelier.street}, {SITE.atelier.city}. All times are {SITE.timeZoneName}.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <button type="button" onClick={downloadInvite} className={button.primary}>
@@ -351,7 +351,7 @@ export function BookingFlow() {
                 Choose a Date &amp; Time
               </h2>
               <p className="tabular mt-2 text-body-sm text-ash">
-                {service.name}, {service.minutes}&nbsp;min. {SITE.atelier.hours}. Times are local to the atelier.
+                {service.name}, {service.minutes}&nbsp;min. {SITE.atelier.hours}. All times are {SITE.timeZoneName}.
               </p>
               <div className="mt-6 grid gap-10 md:grid-cols-2">
                 <div>
@@ -452,7 +452,7 @@ export function BookingFlow() {
                     onChange={(e) => update("name", e.target.value)}
                     aria-invalid={Boolean(fieldErrors.name)}
                     aria-describedby={describedBy("name")}
-                    placeholder="Alex Morgan…"
+                    placeholder="Thabo Nkosi…"
                     className={`${field} h-12`}
                   />
                   {fieldErrors.name && <Inline id="name-error">{fieldErrors.name}</Inline>}
@@ -490,7 +490,7 @@ export function BookingFlow() {
                     onChange={(e) => update("phone", e.target.value)}
                     aria-invalid={Boolean(fieldErrors.phone)}
                     aria-describedby={describedBy("phone")}
-                    placeholder="+1 555 010 0199…"
+                    placeholder="063 000 0000…"
                     className={`${field} tabular h-12`}
                   />
                   {fieldErrors.phone && <Inline id="phone-error">{fieldErrors.phone}</Inline>}
@@ -554,7 +554,7 @@ export function BookingFlow() {
                 ))}
               </dl>
               <p className="mt-4 text-body-sm text-ash">
-                {SITE.atelier.name}, {SITE.atelier.street}.
+                {SITE.atelier.street}, {SITE.atelier.city}.
               </p>
             </div>
           )}

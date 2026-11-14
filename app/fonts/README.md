@@ -1,9 +1,9 @@
 # Fonts
 
-Self-hosted variable fonts, Latin subset, served through `next/font/local`.
+**Montserrat** is the Men Exclusive brand typeface (brand guidelines, Typography).
+It is self-hosted as a variable font (weight 100-900, roman and italic, Latin
+subset) and served through `next/font/local`, so the site makes no third-party
+font requests.
 
-- **Noto Serif Display** (weight 100–900, width 62.5–100 %), roman and italic. SIL Open Font License 1.1.
-- **Archivo** (weight 100–900, width 62–125 %). SIL Open Font License 1.1.
-
-Files were taken from the `@fontsource-variable/noto-serif-display` and
-`@fontsource-variable/archivo` packages (the `latin-standard` builds).
+Montserrat is licensed under the SIL Open Font License 1.1. The files were taken
+from the `@fontsource-variable/montserrat` package (the `latin-wght` builds).

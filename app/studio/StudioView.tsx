@@ -72,7 +72,7 @@ export function StudioView() {
         backgroundImage:
           params.get("glow") === "0"
             ? undefined
-            : "radial-gradient(60% 55% at 50% 42%, rgb(200 167 102 / 0.11), transparent 70%)",
+            : "radial-gradient(60% 55% at 50% 42%, rgb(163 131 54 / 0.2), transparent 70%)",
       }}
     >
       {/* render continuously until the first frames are out, then hold still */}

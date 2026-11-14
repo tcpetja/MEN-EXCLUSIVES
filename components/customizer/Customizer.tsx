@@ -24,6 +24,7 @@ import {
 import { CheckIcon } from "@/components/ui/Icons";
 import { button } from "@/components/ui/button";
 import { formatPrice } from "@/lib/format";
+import { productImage } from "@/lib/products";
 import { ButtonDiagram, LapelDiagram } from "./diagrams";
 
 const SuitViewer = dynamic(() => import("./SuitViewer"), {
@@ -101,14 +102,14 @@ export function Customizer() {
 
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(26rem,0.8fr)]">
-      <div className="sticky top-header z-10 h-[46svh] border-b border-line bg-obsidian bg-[radial-gradient(52%_50%_at_50%_42%,rgb(200_167_102/0.1),transparent_72%)] lg:h-[calc(100svh-var(--spacing-header))] lg:border-r lg:border-b-0">
+      <div className="sticky top-header z-10 h-[46svh] border-b border-line bg-obsidian bg-[radial-gradient(52%_50%_at_50%_42%,rgb(163_131_54/0.18),transparent_72%)] lg:h-[calc(100svh-var(--spacing-header))] lg:border-r lg:border-b-0">
         <SuitViewer
           config={config}
           description={description}
           fallback={
             <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
               <Image
-                src="/suits/executive-obsidian.webp"
+                src={productImage("executive-obsidian")}
                 alt="A two-button suit in obsidian wool on a tailor’s form."
                 width={960}
                 height={1200}
@@ -126,11 +127,11 @@ export function Customizer() {
       <div className="px-gutter pt-10 pb-16 lg:pt-14">
         <h1 className="type-display text-display-lg">Design Your Suit</h1>
         <p className="mt-4 mb-10 max-w-[52ch] text-body-lg text-ash">
-          Choose the cloth, the lapel and the buttons. The suit changes as you decide, and the
-          design travels with you to your measurement.
+          Choose the fabric, the lapel and the buttons. The suit changes as you decide, and the
+          design travels with you to your fitting.
         </p>
 
-        <Group legend="Cloth" value={cloth.name}>
+        <Group legend="Fabric" value={cloth.name}>
           <div className="grid grid-cols-2 gap-3">
             {CLOTHS.map((c) => (
               <label key={c.id} className={`${tile} flex-col p-3`}>

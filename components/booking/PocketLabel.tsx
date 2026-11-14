@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { formatLongDate, formatTime } from "@/lib/format";
 import { SITE } from "@/lib/site";
 
@@ -21,9 +22,17 @@ export function PocketLabel({
   return (
     <div className="mx-auto w-full max-w-[30rem] border border-gold p-1.5">
       <div className="border border-gold/50 px-6 py-9 text-center">
-        <p translate="no" className="type-display text-display-sm text-gold">
+        <Image
+          src="/brand/leopard-gold.webp"
+          alt=""
+          width={72}
+          height={72}
+          className="mx-auto"
+        />
+        <p translate="no" className="wordmark mt-3 text-[1.0625rem] text-gold">
           {SITE.name}
         </p>
+        <p className="tagline mt-2 text-[0.5625rem] text-gold">{SITE.tagline}</p>
         <p className="mt-6 font-display text-body-lg text-ash italic">Reserved expressly for</p>
         <p className="type-display mt-1 text-display-md wrap-break-word text-chalk">{name}</p>
         <div className="stitch-seam mx-auto my-6 w-24" aria-hidden="true" />

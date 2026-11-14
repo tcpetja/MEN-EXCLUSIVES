@@ -16,7 +16,7 @@ const HOW_TO = [
 ] as const;
 
 export function SizeGuide({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [unit, setUnit] = useState<"in" | "cm">("in");
+  const [unit, setUnit] = useState<"in" | "cm">("cm");
   const show = (inches: number) => formatNumber(unit === "in" ? inches : Math.round(inches * 2.54));
 
   return (
@@ -39,7 +39,7 @@ export function SizeGuide({ open, onClose }: { open: boolean; onClose: () => voi
 
           <fieldset className="mt-5 flex items-center gap-2">
             <legend className="type-label float-left mr-3 flex h-11 items-center text-ash">Units</legend>
-            {(["in", "cm"] as const).map((u) => (
+            {(["cm", "in"] as const).map((u) => (
               <label
                 key={u}
                 className="type-label flex h-11 min-w-16 cursor-pointer items-center justify-center rounded-control border border-line-strong px-3 text-chalk hover:border-gold-hi has-checked:border-gold has-checked:bg-graphite has-checked:text-gold-hi has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gold-hi"

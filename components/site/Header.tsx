@@ -8,6 +8,7 @@ import { BagIcon, CloseIcon, MenuIcon } from "@/components/ui/Icons";
 import { iconButton } from "@/components/ui/button";
 import { cart, cartCount, useCart } from "@/components/cart/store";
 import { NAV, SITE } from "@/lib/site";
+import { Logo } from "./Logo";
 
 export function Header() {
   const pathname = usePathname();
@@ -19,13 +20,8 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-obsidian/85 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <div className="mx-auto flex h-header max-w-[1440px] items-center justify-between gap-4 px-gutter">
-        <Link
-          href="/"
-          translate="no"
-          aria-label={`${SITE.name}, home`}
-          className="type-display -ml-1 px-1 text-[1.625rem] leading-none text-chalk hover:text-gold-hi"
-        >
-          {SITE.name}
+        <Link href="/" aria-label={`${SITE.name}, home`} className="-ml-1 px-1 hover:brightness-125">
+          <Logo tagline priority />
         </Link>
 
         <nav aria-label="Main" className="hidden md:block">
@@ -90,7 +86,7 @@ export function Header() {
                     href={item.href}
                     onClick={() => setMenuOpen(false)}
                     aria-current={isCurrent(item.href) ? "page" : undefined}
-                    className="type-display flex min-h-16 items-center text-[2rem] text-chalk hover:text-gold-hi aria-[current=page]:text-gold-hi"
+                    className="type-display flex min-h-16 items-center text-[1.5rem] text-chalk hover:text-gold-hi aria-[current=page]:text-gold-hi"
                   >
                     {item.label}
                   </Link>

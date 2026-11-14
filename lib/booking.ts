@@ -1,4 +1,4 @@
-export type ServiceId = "measurement" | "fitting" | "alterations";
+export type ServiceId = "consultation" | "measurement" | "alterations";
 
 export interface Service {
   id: ServiceId;
@@ -9,22 +9,22 @@ export interface Service {
 
 export const SERVICES: Service[] = [
   {
-    id: "measurement",
-    name: "First Measurement",
+    id: "consultation",
+    name: "Consultation & Styling",
     minutes: 60,
-    note: "For a new bespoke suit. We measure you, study how you stand and choose the cloth together.",
+    note: "A personalized consultation to understand your style, preferences, and the occasion, with guidance on fabrics, colors, and cuts.",
   },
   {
-    id: "fitting",
-    name: "Fitting",
+    id: "measurement",
+    name: "Measurement & Fitting",
     minutes: 45,
-    note: "Try your suit while it is still basted. Every change is marked in chalk before it is sewn.",
+    note: "Precise measurements, taken to guarantee the perfect fit. Further fittings are scheduled until comfort, posture, and proportion are flawless.",
   },
   {
     id: "alterations",
-    name: "Alterations",
+    name: "Fittings & Adjustments",
     minutes: 30,
-    note: "Sleeves, waist, seat or hem adjusted on a suit you already own, ours or another maker’s.",
+    note: "Minor alterations to keep a perfect fit over time: sleeves, waist, seat or hem on a suit you already own.",
   },
 ];
 
@@ -73,8 +73,8 @@ export function validateDetails(input: Pick<AppointmentRequest, "name" | "email"
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(input.email.trim()))
     errors.email = "Enter an email address like name@example.com.";
   const digits = input.phone.replace(/\D/g, "");
-  if (digits.length < 7 || digits.length > 15)
-    errors.phone = "Enter a phone number with 7 to 15 digits, including the area code.";
+  if (digits.length < 9 || digits.length > 15)
+    errors.phone = "Enter a phone number with 9 to 15 digits, like 063 000 0000.";
   if (input.notes.length > 600) errors.notes = "Shorten your note to 600 characters or fewer.";
   return errors;
 }

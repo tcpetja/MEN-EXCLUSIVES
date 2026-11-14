@@ -72,7 +72,7 @@ const BLOCK: [number, number, number, number, number][] = [
   [0.31, 0.169, 0.118, 0.106, 2.4], // waist
   [0.5, 0.193, 0.139, 0.117, 2.4], // chest
   [0.6, 0.214, 0.133, 0.122, 2.4],
-  [0.66, 0.229, 0.114, 0.114, 2.25], // shoulder point
+  [0.66, 0.238, 0.114, 0.114, 2.25], // shoulder point
   [0.698, 0.192, 0.093, 0.1, 2.2],
   [0.722, 0.132, 0.078, 0.086, 2.1],
   [0.738, 0.083, 0.068, 0.075, 2.0], // neck base
@@ -122,13 +122,32 @@ function blockNormal(phi: number, y: number, out: THREE.Vector3) {
 
 const _n = new THREE.Vector3();
 
+const TAU = Math.PI * 2;
+
+/** Angle from the centre front, folded into -PI..PI. */
+function fromFront(phi: number) {
+  const p = ((phi % TAU) + TAU) % TAU;
+  return p > Math.PI ? p - TAU : p;
+}
+
+/**
+ * How far the cloth stands off the block because it hangs rather than clings:
+ * soft folds gathering in the skirt at the sides and back, and the slight
+ * unevenness of pressed cloth everywhere. The fronts stay clean.
+ */
+function drape(phi: number, y: number) {
+  const side = smoothstep(0.55, 1.15, Math.abs(fromFront(phi)));
+  const skirt = smoothstep(0.36, 0.02, y);
+  const folds = Math.sin(phi * 7 + 1.4 * Math.sin(y * 11)) * 0.0036 + Math.sin(phi * 12 + 2.1) * 0.0011;
+  const pressed = Math.sin(phi * 5 + y * 23) * Math.sin(y * 31 - phi * 3) * 0.0005;
+  return side * skirt * folds + pressed;
+}
+
 /** A point on the body, pushed `off` metres along the surface normal. */
 function surface(phi: number, y: number, off: number, out: THREE.Vector3) {
   blockPoint(phi, y, out);
-  if (off !== 0) {
-    blockNormal(phi, y, _n);
-    out.addScaledVector(_n, off);
-  }
+  blockNormal(phi, y, _n);
+  out.addScaledVector(_n, off + drape(phi, y));
   return out;
 }
 
@@ -228,6 +247,8 @@ interface GridVertex {
   p: THREE.Vector3;
   u: number;
   v: number;
+  /** Painted shade, 0..1: darkens cloth where another layer hangs over it. */
+  c: number;
 }
 
 /** Build an indexed grid; `fn` fills position and uv for each (column,row). */
@@ -241,11 +262,14 @@ function grid(
 ) {
   const positions = new Float32Array(cols * rows * 3);
   const uvs = new Float32Array(cols * rows * 2);
-  const vert: GridVertex = { p: new THREE.Vector3(), u: 0, v: 0 };
+  const colors = new Float32Array(cols * rows * 3);
+  const vert: GridVertex = { p: new THREE.Vector3(), u: 0, v: 0, c: 1 };
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
+      vert.c = 1;
       fn(i, j, vert);
       const k = j * cols + i;
+      colors[k * 3] = colors[k * 3 + 1] = colors[k * 3 + 2] = vert.c;
       positions[k * 3] = vert.p.x;
       positions[k * 3 + 1] = vert.p.y;
       positions[k * 3 + 2] = vert.p.z;
@@ -267,6 +291,7 @@ function grid(
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   g.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   g.setIndex(index);
   g.computeVertexNormals();
   if (closed) {
@@ -339,7 +364,16 @@ interface StripOptions {
   rollInner?: number;
   /** Add a turned-under row beyond the outer edge (gives the edge a thickness). */
   turnOuter?: boolean;
+  /** Sink a line of stitching just inside the outer edge. */
+  stitch?: boolean;
   flip?: boolean;
+}
+
+/** Where the rungs of a strip sit across its width; a stitched edge gets a tight group. */
+function acrossStops(across: number, stitch: boolean) {
+  if (!stitch || across < 6) return Array.from({ length: across + 1 }, (_, i) => i / across);
+  const plain = across - 4;
+  return [...Array.from({ length: plain + 1 }, (_, i) => (i / plain) * 0.84), 0.875, 0.905, 0.935, 1];
 }
 
 /** A piece of cloth laid on the body between two edges. */
@@ -348,6 +382,8 @@ function strip(inner: PY[], outer: PY[], o: StripOptions) {
   const extraIn = o.rollInner ? 1 : 0;
   const extraOut = o.turnOuter ? 1 : 0;
   const cols = o.across + 1 + extraIn + extraOut;
+  const stitched = Boolean(o.stitch) && o.across >= 6;
+  const stops = acrossStops(o.across, stitched);
   return grid(
     cols,
     n,
@@ -363,7 +399,9 @@ function strip(inner: PY[], outer: PY[], o: StripOptions) {
         s = 1;
         drop = 0.003;
       } else {
-        s = (i - extraIn) / o.across;
+        s = stops[i - extraIn];
+        // the stitch line sits one stop in from the last three
+        if (stitched && i - extraIn === o.across - 2) drop = 0.0007;
       }
       const phi = lerp(a.phi, b.phi, s);
       const y = lerp(a.y, b.y, s);
@@ -386,25 +424,73 @@ function mirrorPY(points: PY[]): PY[] {
 /* Jacket body                                                         */
 /* ------------------------------------------------------------------ */
 
+/** Front-view x of the front darts. */
+const DART_X = 0.088;
+/** Where the side seam (and above the sleeve, the shoulder seam) runs. */
+const seamSidePhi = (y: number) => lerp(1.74, 1.6, smoothstep(0.6, 0.7, y));
+/** How deep each seam sinks, by height. */
+const SEAM_DEPTH = {
+  dart: (y: number) => 0.0009 * smoothstep(0.215, 0.27, y) * (1 - smoothstep(0.4, 0.49, y)),
+  side: (y: number) => 0.0011 * (1 - smoothstep(0.54, 0.62, y)) + 0.001 * smoothstep(0.686, 0.7, y),
+  back: (y: number) => 0.0012 + 0.0014 * smoothstep(0.2, 0.02, y),
+};
+/** Columns in each panel: front, side front, back, back, side front, front. */
+const SHELL_PANELS = [22, 26, 40, 40, 26, 22];
+const SHELL_COLS = SHELL_PANELS.reduce((n, c) => n + c + 1, 0) + SHELL_PANELS.length - 1;
+
+/**
+ * The angles of one row of the jacket body. Each seam is a column of its
+ * own, with a neighbour 3 mm either side, so it can sink into a real crease
+ * instead of being drawn on.
+ */
+function shellRow(spec: FrontSpec, y: number, phis: Float32Array, dips: Float32Array) {
+  const edge = phiFromX(edgeX(spec, y), y);
+  const dart = Math.max(edge + 0.07, phiFromX(DART_X, y));
+  const side = Math.max(dart + 0.07, seamSidePhi(y));
+  const stops = [edge, dart, side, Math.PI, TAU - side, TAU - dart, TAU - edge];
+  const depth = [0, SEAM_DEPTH.dart(y), SEAM_DEPTH.side(y), SEAM_DEPTH.back(y), SEAM_DEPTH.side(y), SEAM_DEPTH.dart(y), 0];
+  const d = 0.003 / Math.max(0.07, halfWidth(y));
+  let k = 0;
+  for (let p = 0; p < SHELL_PANELS.length; p++) {
+    const last = p === SHELL_PANELS.length - 1;
+    const a = stops[p] + (p === 0 ? 0 : d);
+    const b = stops[p + 1] - (last ? 0 : d);
+    const n = SHELL_PANELS[p];
+    for (let i = 0; i <= n; i++) {
+      phis[k] = lerp(a, b, i / n);
+      dips[k++] = 0;
+    }
+    if (!last) {
+      phis[k] = stops[p + 1];
+      dips[k++] = depth[p + 1];
+    }
+  }
+}
+
+/** Shade painted into the body where the sleeves hang over it. */
+function underArm(phi: number, y: number) {
+  const fromSide = (Math.abs(fromFront(phi)) - 1.62) / 0.5;
+  return Math.exp(-fromSide * fromSide) * smoothstep(0.04, 0.14, y) * (1 - smoothstep(0.6, 0.68, y));
+}
+
 function buildShell(spec: FrontSpec) {
-  const cols = 220;
-  const rows = 120;
+  const rows = 132;
+  const phis = new Float32Array(SHELL_COLS);
+  const dips = new Float32Array(SHELL_COLS);
   // column 0 is the turned edge of the lapping front; row 0 is the turned hem
-  return grid(cols + 1, rows + 1, (i, j, vert) => {
+  return grid(SHELL_COLS + 1, rows + 1, (i, j, vert) => {
     const y = j === 0 ? HEM_Y : lerp(HEM_Y, SHELL_TOP_Y, (j - 1) / (rows - 1));
-    const phi0 = phiFromX(edgeX(spec, y), y);
-    const phi1 = Math.PI * 2 - phi0;
-    const u = i === 0 ? 0 : (i - 1) / (cols - 1);
-    // gather columns toward both front edges, where the detail is
-    const eased = u + 0.11 * Math.sin(2 * Math.PI * u) * -1;
-    const phi = lerp(phi0, phi1, clamp(eased, 0, 1));
-    let off = proudAt(spec, phi, y);
+    if (i === 0) shellRow(spec, y, phis, dips);
+    const col = i === 0 ? 0 : i - 1;
+    const phi = phis[col];
+    let off = proudAt(spec, phi, y) - dips[col];
     if (i === 0) off -= 0.008;
     if (j === 0) off -= 0.006;
     surface(phi, y, off, vert.p);
     if (j === 0) vert.p.y += 0.004;
     vert.u = (phi * UV_RADIUS) / TILE;
     vert.v = y / TILE;
+    vert.c = (1 - 0.55 * underArm(phi, y)) * (j === 0 ? 0.5 : 1) * (dips[col] > 0 ? 0.82 : 1);
   });
 }
 
@@ -415,8 +501,8 @@ function buildShell(spec: FrontSpec) {
 interface LapelPlan {
   inner: XY[];
   outer: XY[];
-  /** Collar end, for notch and peak: gorge end C and collar point K. */
-  gorge?: { G: XY; C: XY; K: XY };
+  /** Collar end, for notch and peak: gorge end C, collar point K and lapel tip T. */
+  gorge?: { G: XY; C: XY; K: XY; T: XY };
   /** Shawl: where the lapel's outer edge reaches the neck. */
   outerNeck?: XY;
 }
@@ -462,7 +548,7 @@ function planLapel(style: LapelId, spec: FrontSpec): LapelPlan {
   const split = 0.9;
   const inner = [...lineXY(B, G, n1), ...lineXY(G, C, n2).slice(1)];
   const outer = [...bezierXY(B, ctrl, T, n1, 0, split), ...bezierXY(B, ctrl, T, n2, split, 1).slice(1)];
-  return { inner, outer, gorge: { G, C, K } };
+  return { inner, outer, gorge: { G, C, K, T } };
 }
 
 function buildLapels(style: LapelId, spec: FrontSpec) {
@@ -472,9 +558,10 @@ function buildLapels(style: LapelId, spec: FrontSpec) {
   const n = inner.length;
 
   const lapping = strip(inner, outer, {
-    across: 12,
+    across: 14,
     rollInner: 0.1,
     turnOuter: true,
+    stitch: true,
     off: (phi, y, s, k) => {
       // the roll fades in from the break point so the lapel grows out of the front
       const grow = smoothstep(0, 0.12, k / (n - 1));
@@ -482,9 +569,10 @@ function buildLapels(style: LapelId, spec: FrontSpec) {
     },
   });
   const under = strip(mirrorPY(inner), mirrorPY(outer), {
-    across: 12,
+    across: 14,
     rollInner: 0.1,
     turnOuter: true,
+    stitch: true,
     flip: true,
     off: (_phi, _y, s, k) => {
       const grow = smoothstep(0, 0.12, k / (n - 1));
@@ -492,6 +580,31 @@ function buildLapels(style: LapelId, spec: FrontSpec) {
     },
   });
   return { geometry: mergeGeometries([lapping, under])!, plan };
+}
+
+/**
+ * The buttonhole worked into the wearer's-left lapel: a 22 mm slit of thread,
+ * parallel to the gorge and a few centimetres below it.
+ */
+function buildLapelButtonhole(plan: LapelPlan, spec: FrontSpec) {
+  if (!plan.gorge) return null;
+  const { G, T } = plan.gorge;
+  const len = Math.hypot(T[0] - G[0], T[1] - G[1]);
+  const dir: XY = [(T[0] - G[0]) / len, (T[1] - G[1]) / len];
+  const across: XY = [-dir[1], dir[0]];
+  const centre: XY = [lerp(G[0], T[0], 0.6), lerp(G[1], T[1], 0.6) - 0.037];
+  const half = 0.011;
+  const w = 0.0014;
+  const edge = (sign: number) =>
+    lineXY(
+      [centre[0] - dir[0] * half + across[0] * w * sign, centre[1] - dir[1] * half + across[1] * w * sign],
+      [centre[0] + dir[0] * half + across[0] * w * sign, centre[1] + dir[1] * half + across[1] * w * sign],
+      7,
+    ).map(toPY);
+  return strip(edge(1), edge(-1), {
+    across: 1,
+    off: (phi, y) => proudAt(spec, phi, y) + 0.0066,
+  });
 }
 
 function buildCollar(plan: LapelPlan, spec: FrontSpec) {
@@ -539,8 +652,9 @@ function buildCollar(plan: LapelPlan, spec: FrontSpec) {
   const half = innerHalf.length - 1;
 
   return strip(inner, outer, {
-    across: 8,
+    across: 10,
     turnOuter: true,
+    stitch: true,
     rollInner: plan.gorge ? undefined : 0.12,
     off: (phi, y, s, k) => {
       const fromEnd = Math.min(k, 2 * half - k); // 0 at either front end
@@ -566,8 +680,9 @@ function buildPockets(spec: FrontSpec, jetted: boolean) {
     const outer = side === 1 ? bottom : mirrorPY(bottom);
     parts.push(
       strip(inner, outer, {
-        across: jetted ? 2 : 5,
+        across: jetted ? 2 : 8,
         turnOuter: true,
+        stitch: true,
         flip: side === -1,
         off: (phi, y, s) => (side === 1 ? proudAt(spec, phi, y) : 0) + lerp(0.0022, 0.0046, s),
       }),
@@ -607,10 +722,10 @@ function buildPocketSquare(spec: FrontSpec) {
 
 const sleevePath = new THREE.CatmullRomCurve3(
   [
-    new THREE.Vector3(0.194, 0.669, -0.004),
-    new THREE.Vector3(0.214, 0.52, -0.008),
-    new THREE.Vector3(0.232, 0.3, 0.004),
-    new THREE.Vector3(0.238, 0.066, 0.042),
+    new THREE.Vector3(0.184, 0.672, -0.004),
+    new THREE.Vector3(0.203, 0.52, -0.008),
+    new THREE.Vector3(0.221, 0.3, 0.004),
+    new THREE.Vector3(0.228, 0.066, 0.042),
   ],
   false,
   "centripetal",
@@ -624,32 +739,57 @@ const _u = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 
+/**
+ * The folds of a hanging sleeve, as a change in radius: long soft twists down
+ * its length and a few tighter creases inside the bend of the elbow.
+ */
+function sleeveFolds(t: number, theta: number) {
+  const hang = smoothstep(0.12, 0.3, t);
+  const twist = Math.sin(2 * theta + 5.5 * t + 0.6) * 0.0034 + Math.sin(3 * theta - 3 * t + 2) * 0.0016;
+  const bend = Math.exp(-Math.pow((t - 0.5) / 0.1, 2));
+  const inside = Math.pow(Math.max(0, Math.cos(theta - 2.1)), 1.5);
+  const creases = Math.sin(40 * t + 1.2 * Math.sin(theta)) * 0.0032 * bend * inside;
+  return hang * twist + creases;
+}
+
 /** A point on the wearer's-left sleeve; mirror x for the right. */
-function sleevePoint(t: number, theta: number, scale: number, out: THREE.Vector3) {
+function sleevePoint(t: number, theta: number, scale: number, out: THREE.Vector3, sink = 0) {
   const tt = clamp(t, 0, 1);
   sleevePath.getPoint(tt, out);
   sleevePath.getTangent(tt, _t);
   _u.copy(X_AXIS).addScaledVector(_t, -X_AXIS.dot(_t)).normalize();
   _w.crossVectors(_t, _u);
   const cap = tt < CAP ? Math.sqrt(1 - Math.pow(1 - tt / CAP, 2)) : 1;
-  out.addScaledVector(_u, Math.cos(theta) * sleeveRx(tt) * cap * scale);
-  out.addScaledVector(_w, Math.sin(theta) * sleeveRz(tt) * cap * scale);
+  const extra = (sleeveFolds(tt, theta) - sink) * cap;
+  out.addScaledVector(_u, Math.cos(theta) * (sleeveRx(tt) * cap * scale + extra));
+  out.addScaledVector(_w, Math.sin(theta) * (sleeveRz(tt) * cap * scale + extra));
   if (t > 1) out.addScaledVector(_t, (t - 1) * sleevePath.getLength());
   return out;
 }
 
-function buildSleeveTube(side: 1 | -1, t0: number, t1: number, scale: number, rows: number) {
-  const cols = 40;
+/** The hind-arm seam: toward the back, where the cuff buttons sit beside it. */
+const SLEEVE_SEAM = -1.3;
+
+function buildSleeveTube(side: 1 | -1, t0: number, t1: number, scale: number, rows: number, seam = false) {
+  const cols = 56;
+  const d = 0.055; // 3 mm either side of the seam, as an angle
   return grid(
-    cols + 1,
+    cols + 3,
     rows + 1,
     (i, j, vert) => {
-      const theta = (i / cols) * Math.PI * 2;
+      // the first and last columns are the seam itself; the rest run round from it
+      const onSeam = i === 0 || i === cols + 2;
+      const theta = onSeam
+        ? SLEEVE_SEAM + (i === 0 ? 0 : TAU)
+        : SLEEVE_SEAM + d + ((i - 1) / cols) * (TAU - 2 * d);
       const t = lerp(t0, t1, j / rows);
-      sleevePoint(t, theta, scale, vert.p);
+      sleevePoint(t, theta, scale, vert.p, seam && onSeam ? 0.0011 : 0);
       vert.p.x *= side;
       vert.u = (theta * 0.07) / TILE;
       vert.v = (t * 0.64) / TILE;
+      // the side of the sleeve that faces the body sits in its shade
+      const facingBody = Math.pow(Math.max(0, -Math.cos(theta)), 1.3);
+      vert.c = (1 - 0.5 * facingBody * smoothstep(0.06, 0.2, t)) * (seam && onSeam ? 0.82 : 1);
     },
     side === -1,
     true,
@@ -657,7 +797,7 @@ function buildSleeveTube(side: 1 | -1, t0: number, t1: number, scale: number, ro
 }
 
 function buildSleeves() {
-  return mergeGeometries([buildSleeveTube(1, 0, 1, 1, 64), buildSleeveTube(-1, 0, 1, 1, 64)])!;
+  return mergeGeometries([buildSleeveTube(1, 0, 1, 1, 110, true), buildSleeveTube(-1, 0, 1, 1, 110, true)])!;
 }
 
 function buildShirtCuffs() {
@@ -694,15 +834,31 @@ function buildCuffEnds() {
 /* Shirt, form, neckwear                                               */
 /* ------------------------------------------------------------------ */
 
-function buildBody(y0: number, y1: number, off: number, rows: number) {
-  const cols = 96;
+function buildBody(
+  y0: number,
+  y1: number,
+  off: number,
+  rows: number,
+  shade?: (x: number, y: number, phi: number) => number,
+) {
+  const cols = 120;
   return grid(cols + 1, rows + 1, (i, j, vert) => {
     const phi = (i / cols) * Math.PI * 2;
     const y = lerp(y0, y1, j / rows);
     surface(phi, y, off, vert.p);
     vert.u = (phi * UV_RADIUS) / TILE;
     vert.v = y / TILE;
+    if (shade) vert.c = shade(vert.p.x, y, phi);
   }, false, true);
+}
+
+/** The shirt, shaded where the jacket fronts overhang it. */
+function buildShirt(spec: FrontSpec) {
+  return buildBody(0.262, 0.742, INSET, 72, (x, y, phi) => {
+    if (Math.cos(phi) < 0) return 0.5;
+    const insideOpening = edgeX(spec, y) - Math.abs(x);
+    return lerp(0.42, 1, smoothstep(-0.002, 0.03, insideOpening));
+  });
 }
 
 function buildShirtCollar() {
@@ -756,9 +912,13 @@ function buildNeckwear(kind: Neckwear, spec: FrontSpec) {
     }
     parts.push(
       strip(left, right, {
-        across: 6,
+        across: 10,
         flip: true,
-        off: (_p, _y, s) => INSET + 0.004 + 0.005 * Math.sin(Math.PI * s),
+        off: (_p, _y, s, k) => {
+          // the blade bows forward, with a dimple pinched in under the knot
+          const dimple = Math.exp(-Math.pow((s - 0.5) / 0.17, 2)) * smoothstep(0.32, 0, k / (n - 1));
+          return INSET + 0.004 + 0.005 * Math.sin(Math.PI * s) - 0.0038 * dimple;
+        },
       }),
     );
     // the knot
@@ -906,6 +1066,8 @@ function buildNeckCap() {
   const stem = new THREE.CylinderGeometry(0.004, 0.006, 0.008, 12);
   stem.translate(0, 0.787 + 0.0248 + 0.003, 0);
   parts.push(stem);
+  // the dome comes from the grid builder and carries a shade channel the turned parts lack
+  parts[0].deleteAttribute("color");
   return mergeGeometries(parts.map((g) => g.toNonIndexed()))!.deleteAttribute("uv");
 }
 
@@ -948,7 +1110,6 @@ export interface StaticParts {
   sleeves: THREE.BufferGeometry;
   shirtCuffs: THREE.BufferGeometry;
   cuffEnds: THREE.BufferGeometry;
-  shirt: THREE.BufferGeometry;
   shirtCollar: THREE.BufferGeometry;
   trousers: THREE.BufferGeometry;
   formBase: THREE.BufferGeometry;
@@ -966,9 +1127,9 @@ export function getStaticParts(): StaticParts {
     sleeves: buildSleeves(),
     shirtCuffs: buildShirtCuffs(),
     cuffEnds: buildCuffEnds(),
-    shirt: buildBody(0.262, 0.742, INSET, 60),
     shirtCollar: buildShirtCollar(),
-    trousers: buildBody(FORM_BOTTOM_Y, 0.262, INSET, 24),
+    // under the jacket skirt, so it sits in shade
+    trousers: buildBody(FORM_BOTTOM_Y, 0.262, INSET, 24, () => 0.4),
     formBase: buildFormBase(),
     neck: buildBody(0.74, 0.79, INSET - 0.002, 6),
     neckCap: buildNeckCap(),
@@ -986,6 +1147,9 @@ export interface CutParts {
   collar: THREE.BufferGeometry;
   pockets: THREE.BufferGeometry;
   pocketSquare: THREE.BufferGeometry;
+  /** Thread detail on the jacket: the lapel buttonhole. */
+  buttonhole: THREE.BufferGeometry | null;
+  shirt: THREE.BufferGeometry;
   neckwear: THREE.BufferGeometry | null;
   frontButtons: ButtonPlacement[];
 }
@@ -1006,6 +1170,8 @@ export function cutSuit(o: CutOptions): CutParts {
     collar: buildCollar(plan, spec),
     pockets: buildPockets(spec, o.jetted),
     pocketSquare: buildPocketSquare(spec),
+    buttonhole: buildLapelButtonhole(plan, spec),
+    shirt: buildShirt(spec),
     neckwear: buildNeckwear(o.neckwear, spec),
     frontButtons: placeFrontButtons(spec),
   };
@@ -1017,6 +1183,8 @@ export function disposeCut(parts: CutParts) {
   parts.collar.dispose();
   parts.pockets.dispose();
   parts.pocketSquare.dispose();
+  parts.buttonhole?.dispose();
+  parts.shirt.dispose();
   parts.neckwear?.dispose();
 }
 

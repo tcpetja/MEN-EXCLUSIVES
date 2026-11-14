@@ -38,7 +38,7 @@ export interface Cloth {
   /** Woven into the selvedge strip on the swatch. */
   selvedge: string;
   weight: string;
-  /** Starting price of a two-piece cut in this cloth, in minor units. */
+  /** Starting price of a two-piece cut in this cloth, in cents. Placeholder until the real price list is supplied. */
   fromPrice: number;
   shades: Shade[];
 }
@@ -47,10 +47,10 @@ export const CLOTHS: Cloth[] = [
   {
     id: "wool",
     name: "Italian Wool",
-    note: "Worsted twill from Biella. Holds a crease, sheds a wrinkle, wears year-round.",
-    selvedge: "Super 130s · Biella · Italy",
+    note: "A fine worsted twill. Holds a crease, sheds a wrinkle, wears year-round.",
+    selvedge: "Pure Wool · Twill · Italy",
     weight: "280\u00a0g",
-    fromPrice: 240000,
+    fromPrice: 1200000,
     shades: [
       { id: "obsidian", name: "Obsidian", color: "#16171b" },
       { id: "midnight", name: "Midnight Navy", color: "#18203a" },
@@ -62,9 +62,9 @@ export const CLOTHS: Cloth[] = [
     id: "cashmere",
     name: "Cashmere",
     note: "Brushed pure cashmere. Soft shoulder, soft hand, warm without weight.",
-    selvedge: "Pure Cashmere · Mongolia",
+    selvedge: "Pure Cashmere · Brushed",
     weight: "340\u00a0g",
-    fromPrice: 390000,
+    fromPrice: 2200000,
     shades: [
       { id: "camel", name: "Camel", color: "#a17a4d" },
       { id: "slate", name: "Slate", color: "#4b5059" },
@@ -76,9 +76,9 @@ export const CLOTHS: Cloth[] = [
     id: "linen",
     name: "Linen",
     note: "Open plain weave with honest slubs. Cool in heat and better for every crease.",
-    selvedge: "Irish Linen · Co. Down",
+    selvedge: "Pure Linen · Plain Weave",
     weight: "310\u00a0g",
-    fromPrice: 210000,
+    fromPrice: 1050000,
     shades: [
       { id: "ivory", name: "Ivory", color: "#d6ccb8" },
       { id: "sand", name: "Sand", color: "#b39f7e" },
@@ -90,9 +90,9 @@ export const CLOTHS: Cloth[] = [
     id: "velvet",
     name: "Velvet",
     note: "Cotton velvet with a deep pile. Drinks light at the centre, glows at the edge.",
-    selvedge: "Cotton Velvet · Como",
+    selvedge: "Cotton Velvet · Deep Pile",
     weight: "360\u00a0g",
-    fromPrice: 280000,
+    fromPrice: 1400000,
     shades: [
       { id: "jet", name: "Jet", color: "#101013" },
       { id: "bottle", name: "Bottle Green", color: "#0f2f22" },
@@ -120,8 +120,8 @@ export const BUTTON_FINISHES: { id: ButtonFinish; name: string }[] = [
   { id: "gold", name: "Brushed Gold" },
 ];
 
-/** Surcharge for a double-breasted front, in minor units. */
-export const DOUBLE_BREASTED_SURCHARGE = 25000;
+/** Surcharge for a double-breasted front, in cents. Placeholder. */
+export const DOUBLE_BREASTED_SURCHARGE = 150000;
 
 export function getCloth(id: ClothId): Cloth {
   return CLOTHS.find((c) => c.id === id) ?? CLOTHS[0];
