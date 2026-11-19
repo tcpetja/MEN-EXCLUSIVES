@@ -62,7 +62,7 @@ lib/
   booking-store.ts         In-memory appointment store (replace with a real one)
   site.ts                  Name, address, phone, email, hours, locale (en-ZA) and currency (ZAR)
 scripts/
-  render-stills.mjs        3D model → public/suits/v2/*.webp
+  render-stills.mjs        3D model → public/suits/v3/*.webp
   audit.mjs                axe-core + console + layout + flow checks
 ```
 

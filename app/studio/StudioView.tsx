@@ -47,17 +47,22 @@ export function StudioView() {
   const yaw = params.get("yaw");
   const dist = params.get("dist");
   const camY = params.get("camY");
+  const camX = params.get("camX");
   const state = useMemo(() => {
     const view = viewName === "chest" ? STUDIO_CHEST : viewName === "hero" ? HERO_CHAPTERS[0] : STUDIO;
     const next = cloneStage(view);
     if (yaw !== null) next.yaw = (Number(yaw) * Math.PI) / 180;
     if (dist !== null) next.camera[2] = Number(dist);
+    if (camX !== null) {
+      next.camera[0] += Number(camX);
+      next.target[0] += Number(camX);
+    }
     if (camY !== null) {
       next.camera[1] = Number(camY);
       next.target[1] = Number(camY) - 0.04;
     }
     return next;
-  }, [viewName, yaw, dist, camY]);
+  }, [viewName, yaw, dist, camY, camX]);
   const stateRef = useRef<StageState>(state);
   useEffect(() => {
     stateRef.current = state;

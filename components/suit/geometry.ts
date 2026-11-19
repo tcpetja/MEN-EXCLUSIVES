@@ -70,9 +70,10 @@ const BLOCK: [number, number, number, number, number][] = [
   [0.0, 0.2, 0.128, 0.124, 2.5], // hem
   [0.14, 0.193, 0.127, 0.121, 2.5], // seat
   [0.31, 0.169, 0.118, 0.106, 2.4], // waist
-  [0.5, 0.193, 0.139, 0.117, 2.4], // chest
-  [0.6, 0.214, 0.133, 0.122, 2.4],
-  [0.66, 0.238, 0.114, 0.114, 2.25], // shoulder point
+  [0.42, 0.173, 0.133, 0.115, 2.5],
+  [0.5, 0.179, 0.143, 0.121, 2.6], // chest, at the underarm
+  [0.6, 0.199, 0.137, 0.125, 2.5],
+  [0.665, 0.233, 0.115, 0.115, 2.3], // shoulder point
   [0.698, 0.192, 0.093, 0.1, 2.2],
   [0.722, 0.132, 0.078, 0.086, 2.1],
   [0.738, 0.083, 0.068, 0.075, 2.0], // neck base
@@ -362,8 +363,10 @@ interface StripOptions {
   off: (phi: number, y: number, s: number, k: number) => number;
   /** Add a turned-under row beyond the inner edge (the roll of a lapel). */
   rollInner?: number;
-  /** Add a turned-under row beyond the outer edge (gives the edge a thickness). */
+  /** Turn the outer edge under in a rounded fold, so it has the thickness of cloth. */
   turnOuter?: boolean;
+  /** Radius of that fold, metres (half the edge's thickness). */
+  edgeR?: number;
   /** Sink a line of stitching just inside the outer edge. */
   stitch?: boolean;
   flip?: boolean;
@@ -376,38 +379,63 @@ function acrossStops(across: number, stitch: boolean) {
   return [...Array.from({ length: plain + 1 }, (_, i) => (i / plain) * 0.84), 0.875, 0.905, 0.935, 1];
 }
 
+/**
+ * A rounded fold at a cloth edge, from the top surface round the nose to the
+ * underside: [inset from the edge, drop below the top surface, shade], with
+ * inset and drop in edge radii.
+ */
+const EDGE_FOLD: [number, number, number][] = [
+  [0.29, 0.29, 0.95],
+  [0, 1, 0.84],
+  [0.29, 1.71, 0.66],
+  [1, 2, 0.55],
+];
+
 /** A piece of cloth laid on the body between two edges. */
 function strip(inner: PY[], outer: PY[], o: StripOptions) {
   const n = inner.length;
   const extraIn = o.rollInner ? 1 : 0;
-  const extraOut = o.turnOuter ? 1 : 0;
+  const extraOut = o.turnOuter ? EDGE_FOLD.length : 0;
   const cols = o.across + 1 + extraIn + extraOut;
   const stitched = Boolean(o.stitch) && o.across >= 6;
   const stops = acrossStops(o.across, stitched);
+  const r = o.edgeR ?? 0.0015;
   return grid(
     cols,
     n,
     (i, k, vert) => {
       const a = inner[k];
       const b = outer[k];
+      // the piece's width here, to turn an edge radius into a fraction of it
+      const width = Math.max(0.004, Math.hypot((b.phi - a.phi) * halfWidth((a.y + b.y) / 2), b.y - a.y));
+      const main = i - extraIn;
       let s: number;
       let drop = 0;
+      let shade = 1;
       if (extraIn && i === 0) {
         s = -(o.rollInner ?? 0);
         drop = 0.0075;
-      } else if (extraOut && i === cols - 1) {
-        s = 1;
-        drop = 0.003;
+      } else if (main > o.across) {
+        const [inset, d, sh] = EDGE_FOLD[main - o.across - 1];
+        s = 1 - (inset * r) / width;
+        drop = d * r;
+        shade = sh;
       } else {
-        s = stops[i - extraIn];
+        s = stops[main];
+        // the top surface stops one radius short of the edge, where the fold begins
+        if (extraOut && main === o.across) s = 1 - r / width;
         // the stitch line sits one stop in from the last three
-        if (stitched && i - extraIn === o.across - 2) drop = 0.0007;
+        if (stitched && main === o.across - 2) {
+          drop = 0.00045;
+          shade = 0.86;
+        }
       }
       const phi = lerp(a.phi, b.phi, s);
       const y = lerp(a.y, b.y, s);
       surface(phi, y, o.off(phi, y, clamp(s, 0, 1), k) - drop, vert.p);
       vert.u = (phi * UV_RADIUS) / TILE;
       vert.v = y / TILE;
+      vert.c = shade;
     },
     o.flip,
   );
@@ -421,76 +449,207 @@ function mirrorPY(points: PY[]): PY[] {
 }
 
 /* ------------------------------------------------------------------ */
+/* The armhole                                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The armhole on the wearer’s left: a teardrop-shaped loop on the side of the
+ * body, narrow toward the top. Its top is the shoulder point, its bottom the
+ * underarm. Centre height and half-height; centre depth and half-depths
+ * toward the front and the back.
+ */
+const ARMHOLE = { yc: 0.573, ry: 0.092, zc: -0.006, front: 0.054, back: 0.064 };
+/** How much narrower the armhole is toward the shoulder point than toward the underarm. */
+const ARMHOLE_TAPER = 0.2;
+
+/** The angle round the body (wearer's left) of the point at height y and depth z. */
+function phiAtDepth(y: number, z: number) {
+  const e = 2 / squareness(y);
+  const depth = z >= 0 ? frontDepth(y) : backDepth(y);
+  return Math.acos(clamp(sgnpow(clamp(z / depth, -1, 1), 1 / e), -1, 1));
+}
+
+/**
+ * A point of the armhole seam. `theta` runs round it in the sleeve's own
+ * frame: 0 at the shoulder point, PI/2 at the front, PI at the underarm,
+ * -PI/2 at the back.
+ */
+function armholePY(theta: number): PY {
+  const { yc, ry, zc, front, back } = ARMHOLE;
+  const c = Math.cos(theta);
+  const sn = Math.sin(theta);
+  const y = yc + ry * c;
+  const z = zc + (sn >= 0 ? front : back) * sn * (1 - ARMHOLE_TAPER * c);
+  return { phi: phiAtDepth(y, z), y };
+}
+
+/* ------------------------------------------------------------------ */
 /* Jacket body                                                         */
 /* ------------------------------------------------------------------ */
 
 /** Front-view x of the front darts. */
 const DART_X = 0.088;
-/** Where the side seam (and above the sleeve, the shoulder seam) runs. */
+/** Where the side seam (and above the armhole, the shoulder seam) runs. */
 const seamSidePhi = (y: number) => lerp(1.74, 1.6, smoothstep(0.6, 0.7, y));
 /** How deep each seam sinks, by height. */
 const SEAM_DEPTH = {
   dart: (y: number) => 0.0009 * smoothstep(0.215, 0.27, y) * (1 - smoothstep(0.4, 0.49, y)),
-  side: (y: number) => 0.0011 * (1 - smoothstep(0.54, 0.62, y)) + 0.001 * smoothstep(0.686, 0.7, y),
-  back: (y: number) => 0.0012 + 0.0014 * smoothstep(0.2, 0.02, y),
+  // the side seam runs up to the underarm; from the shoulder point it is the shoulder seam
+  side: (y: number) => 0.0011 * (1 - smoothstep(0.46, 0.5, y)) + 0.001 * smoothstep(0.664, 0.674, y),
+  back: (y: number) => 0.0011 + 0.0007 * smoothstep(0.2, 0.02, y),
 };
 /** Columns in each panel: front, side front, back, back, side front, front. */
 const SHELL_PANELS = [22, 26, 40, 40, 26, 22];
-const SHELL_COLS = SHELL_PANELS.reduce((n, c) => n + c + 1, 0) + SHELL_PANELS.length - 1;
 
+/** Radius of the turned front edges and hem: half the thickness of cloth, canvas and facing. */
+const EDGE_R = 0.0021;
 /**
- * The angles of one row of the jacket body. Each seam is a column of its
- * own, with a neighbour 3 mm either side, so it can sink into a real crease
- * instead of being drawn on.
+ * A turned front edge, across it: from the facing on the inside, round the
+ * nose, onto the outside with a line of pick stitching 6 mm in.
+ * [inset from the edge (m), offset (m), shade]
  */
-function shellRow(spec: FrontSpec, y: number, phis: Float32Array, dips: Float32Array) {
-  const edge = phiFromX(edgeX(spec, y), y);
-  const dart = Math.max(edge + 0.07, phiFromX(DART_X, y));
-  const side = Math.max(dart + 0.07, seamSidePhi(y));
-  const stops = [edge, dart, side, Math.PI, TAU - side, TAU - dart, TAU - edge];
-  const depth = [0, SEAM_DEPTH.dart(y), SEAM_DEPTH.side(y), SEAM_DEPTH.back(y), SEAM_DEPTH.side(y), SEAM_DEPTH.dart(y), 0];
-  const d = 0.003 / Math.max(0.07, halfWidth(y));
-  let k = 0;
-  for (let p = 0; p < SHELL_PANELS.length; p++) {
-    const last = p === SHELL_PANELS.length - 1;
-    const a = stops[p] + (p === 0 ? 0 : d);
-    const b = stops[p + 1] - (last ? 0 : d);
-    const n = SHELL_PANELS[p];
-    for (let i = 0; i <= n; i++) {
-      phis[k] = lerp(a, b, i / n);
-      dips[k++] = 0;
-    }
-    if (!last) {
-      phis[k] = stops[p + 1];
-      dips[k++] = depth[p + 1];
-    }
-  }
+const TURNED_EDGE: [number, number, number][] = [
+  [0.008, -2 * EDGE_R - 0.0004, 0.42],
+  [EDGE_R, -2 * EDGE_R, 0.5],
+  [0.29 * EDGE_R, -1.71 * EDGE_R, 0.66],
+  [0, -EDGE_R, 0.82],
+  [0.29 * EDGE_R, -0.29 * EDGE_R, 0.95],
+  [EDGE_R, 0, 1],
+  [0.0048, 0, 1],
+  [0.006, -0.00035, 0.86],
+  [0.0072, 0, 1],
+];
+/** The hem, from the turn-up inside the jacket round the nose: [rise (m), offset (m), shade]. */
+const TURNED_HEM: [number, number, number][] = [
+  [0.035, -2 * EDGE_R - 0.0005, 0.36],
+  [EDGE_R, -2 * EDGE_R, 0.46],
+  [0.29 * EDGE_R, -1.71 * EDGE_R, 0.6],
+  [0, -EDGE_R, 0.76],
+  [0.29 * EDGE_R, -0.29 * EDGE_R, 0.93],
+];
+/**
+ * A pressed-open seam, across it: a fine valley where the stitches pull the
+ * cloth in, and a low ridge either side over the pressed-open allowances.
+ * [offset (m), dip weight, ridge weight, shade]
+ */
+const PRESSED_SEAM: [number, number, number, number][] = [
+  [-0.0025, 0, 1, 1],
+  [-0.0008, 0.35, 0, 0.93],
+  [0, 1, 0, 0.8],
+  [0.0008, 0.35, 0, 0.93],
+  [0.0025, 0, 1, 1],
+];
+/** How far either side of a seam the cloth is disturbed by it. */
+const SEAM_CLEAR = 0.006;
+/** Height of the allowance ridges, as a share of the seam's depth. */
+const RIDGE = 0.22;
+
+/** Metres of surface per radian of phi, at this point of the body. */
+function phiSpeed(phi: number, y: number) {
+  blockPoint(phi + 1e-3, y, _a);
+  blockPoint(phi - 1e-3, y, _b);
+  return Math.max(0.02, _a.distanceTo(_b) / 2e-3);
 }
 
-/** Shade painted into the body where the sleeves hang over it. */
+interface ShellRow {
+  phi: Float32Array;
+  off: Float32Array;
+  shade: Float32Array;
+}
+
+/**
+ * One row of the jacket body, front edge to front edge. Each seam is a group
+ * of columns of its own, so it can be pressed into a real seam instead of
+ * being drawn on; each front edge is a group that turns the cloth under.
+ */
+function shellRow(spec: FrontSpec, y: number, row: ShellRow) {
+  const edge = phiFromX(edgeX(spec, y), y);
+  const dart = Math.max(edge + 0.09, phiFromX(DART_X, y));
+  const side = Math.max(dart + 0.09, seamSidePhi(y));
+  const seams = [dart, side, Math.PI, TAU - side, TAU - dart];
+  const depth = [SEAM_DEPTH.dart(y), SEAM_DEPTH.side(y), SEAM_DEPTH.back(y), SEAM_DEPTH.side(y), SEAM_DEPTH.dart(y)];
+  const right = TAU - edge;
+  const vLeft = phiSpeed(edge, y);
+  const vRight = phiSpeed(right, y);
+  const flat = TURNED_EDGE[TURNED_EDGE.length - 1][0];
+  let k = 0;
+  const push = (phi: number, off: number, shade: number) => {
+    if (row.phi.length > k) {
+      row.phi[k] = phi;
+      row.off[k] = off;
+      row.shade[k] = shade;
+    }
+    k++;
+  };
+
+  for (const [inset, off, shade] of TURNED_EDGE) push(edge + inset / vLeft, off, shade);
+  const starts = [edge + flat / vLeft, ...seams.map((p) => p + SEAM_CLEAR / phiSpeed(p, y))];
+  const ends = [...seams.map((p) => p - SEAM_CLEAR / phiSpeed(p, y)), right - flat / vRight];
+  for (let p = 0; p < SHELL_PANELS.length; p++) {
+    const n = SHELL_PANELS[p];
+    const first = p === 0 ? 1 : 0;
+    const last = p === SHELL_PANELS.length - 1 ? n - 1 : n;
+    for (let i = first; i <= last; i++) push(lerp(starts[p], ends[p], i / n), 0, 1);
+    if (p < seams.length) {
+      const v = phiSpeed(seams[p], y);
+      const d = depth[p];
+      const strength = Math.min(1, d / 0.001);
+      for (const [o, dip, ridge, shade] of PRESSED_SEAM) {
+        push(seams[p] + o / v, -dip * d + ridge * RIDGE * d, 1 - (1 - shade) * strength);
+      }
+    }
+  }
+  for (let e = TURNED_EDGE.length - 1; e >= 0; e--) {
+    const [inset, off, shade] = TURNED_EDGE[e];
+    push(right - inset / vRight, off, shade);
+  }
+  return k;
+}
+
+const SHELL_COLS = shellRow(
+  { breakY: 0.4, edgeX: -0.015, lowestY: 0.3, cutaway: 0.05, buttons: [] },
+  0.3,
+  { phi: new Float32Array(0), off: new Float32Array(0), shade: new Float32Array(0) },
+);
+
+/** Shade painted into the body below the underarm, where the sleeves hang beside it. */
 function underArm(phi: number, y: number) {
   const fromSide = (Math.abs(fromFront(phi)) - 1.62) / 0.5;
-  return Math.exp(-fromSide * fromSide) * smoothstep(0.04, 0.14, y) * (1 - smoothstep(0.6, 0.68, y));
+  return Math.exp(-fromSide * fromSide) * smoothstep(0.04, 0.14, y) * (1 - smoothstep(0.44, 0.5, y));
+}
+
+/** Soft shade on the body just outside the armhole seam, where the sleeve head overhangs it. */
+function armholeShade(phi: number, y: number) {
+  const f = Math.abs(fromFront(phi));
+  if (f < 0.6 || f > 2.6) return 1;
+  blockPoint(phi, y, _c);
+  const { yc, ry, zc, front, back } = ARMHOLE;
+  const dz = (_c.z - zc) / (_c.z >= zc ? front : back);
+  const rho = Math.hypot((y - yc) / ry, dz);
+  return rho < 1 ? 1 : 0.8 + 0.2 * smoothstep(1, 1.35, rho);
 }
 
 function buildShell(spec: FrontSpec) {
   const rows = 132;
-  const phis = new Float32Array(SHELL_COLS);
-  const dips = new Float32Array(SHELL_COLS);
-  // column 0 is the turned edge of the lapping front; row 0 is the turned hem
-  return grid(SHELL_COLS + 1, rows + 1, (i, j, vert) => {
-    const y = j === 0 ? HEM_Y : lerp(HEM_Y, SHELL_TOP_Y, (j - 1) / (rows - 1));
-    if (i === 0) shellRow(spec, y, phis, dips);
-    const col = i === 0 ? 0 : i - 1;
-    const phi = phis[col];
-    let off = proudAt(spec, phi, y) - dips[col];
-    if (i === 0) off -= 0.008;
-    if (j === 0) off -= 0.006;
-    surface(phi, y, off, vert.p);
-    if (j === 0) vert.p.y += 0.004;
+  const hemRows = TURNED_HEM.length;
+  const row: ShellRow = {
+    phi: new Float32Array(SHELL_COLS),
+    off: new Float32Array(SHELL_COLS),
+    shade: new Float32Array(SHELL_COLS),
+  };
+  return grid(SHELL_COLS, hemRows + rows, (i, j, vert) => {
+    const hem = j < hemRows ? TURNED_HEM[j] : null;
+    const y = hem ? HEM_Y + hem[0] : lerp(HEM_Y + EDGE_R, SHELL_TOP_Y, (j - hemRows) / (rows - 1));
+    if (i === 0) shellRow(spec, y, row);
+    const phi = row.phi[i];
+    const colOff = row.off[i];
+    const rowOff = hem ? hem[1] : 0;
+    // where the turned hem meets a turned front edge, the deeper turn wins
+    const turn = colOff < 0 && rowOff < 0 ? Math.min(colOff, rowOff) : colOff + rowOff;
+    surface(phi, y, proudAt(spec, phi, y) + turn, vert.p);
     vert.u = (phi * UV_RADIUS) / TILE;
     vert.v = y / TILE;
-    vert.c = (1 - 0.55 * underArm(phi, y)) * (j === 0 ? 0.5 : 1) * (dips[col] > 0 ? 0.82 : 1);
+    vert.c = row.shade[i] * (hem ? hem[2] : 1) * (1 - 0.55 * underArm(phi, y)) * armholeShade(phi, y);
   });
 }
 
@@ -682,6 +841,7 @@ function buildPockets(spec: FrontSpec, jetted: boolean) {
       strip(inner, outer, {
         across: jetted ? 2 : 8,
         turnOuter: true,
+        edgeR: jetted ? 0.0009 : 0.0013,
         stitch: true,
         flip: side === -1,
         off: (phi, y, s) => (side === 1 ? proudAt(spec, phi, y) : 0) + lerp(0.0022, 0.0046, s),
@@ -689,12 +849,13 @@ function buildPockets(spec: FrontSpec, jetted: boolean) {
     );
   }
   // breast welt on the wearer's left chest
-  const weltTop = lineXY([0.082, 0.578], [0.168, 0.59], 12).map(toPY);
-  const weltBottom = lineXY([0.083, 0.556], [0.169, 0.568], 12).map(toPY);
+  const weltTop = lineXY([0.072, 0.578], [0.157, 0.59], 12).map(toPY);
+  const weltBottom = lineXY([0.073, 0.556], [0.158, 0.568], 12).map(toPY);
   parts.push(
     strip(weltTop, weltBottom, {
       across: 3,
       turnOuter: true,
+      edgeR: 0.001,
       off: (phi, y) => proudAt(spec, phi, y) + 0.0026,
     }),
   );
@@ -704,8 +865,8 @@ function buildPockets(spec: FrontSpec, jetted: boolean) {
 function buildPocketSquare(spec: FrontSpec) {
   // a soft two-point fold standing 14 mm above the breast welt
   const n = 21;
-  const base = lineXY([0.092, 0.5785], [0.158, 0.588], n).map(toPY);
-  const top = lineXY([0.09, 0.5785], [0.16, 0.588], n).map(([x, y], i): XY => {
+  const base = lineXY([0.082, 0.5785], [0.148, 0.588], n).map(toPY);
+  const top = lineXY([0.08, 0.5785], [0.15, 0.588], n).map(([x, y], i): XY => {
     const t = i / (n - 1);
     const peaks = 0.006 + 0.011 * Math.pow(Math.abs(Math.sin(Math.PI * (t * 1.5 + 0.2))), 0.7);
     return [x, y + peaks];
@@ -720,19 +881,20 @@ function buildPocketSquare(spec: FrontSpec) {
 /* Sleeves                                                             */
 /* ------------------------------------------------------------------ */
 
+/** The arm's axis, from just under the sleeve head to the wrist. */
 const sleevePath = new THREE.CatmullRomCurve3(
   [
-    new THREE.Vector3(0.184, 0.672, -0.004),
-    new THREE.Vector3(0.203, 0.52, -0.008),
-    new THREE.Vector3(0.221, 0.3, 0.004),
-    new THREE.Vector3(0.228, 0.066, 0.042),
+    new THREE.Vector3(0.211, 0.585, -0.006),
+    new THREE.Vector3(0.218, 0.43, -0.008),
+    new THREE.Vector3(0.226, 0.27, 0.006),
+    new THREE.Vector3(0.231, 0.066, 0.042),
   ],
   false,
   "centripetal",
 );
-const sleeveRx = pchip([0, 0.25, 0.6, 1], [0.056, 0.053, 0.048, 0.042]);
-const sleeveRz = pchip([0, 0.25, 0.6, 1], [0.09, 0.08, 0.067, 0.0575]);
-const CAP = 0.085;
+const SLEEVE_LENGTH = sleevePath.getLength();
+const sleeveRx = pchip([0, 0.3, 0.62, 1], [0.052, 0.05, 0.046, 0.042]);
+const sleeveRz = pchip([0, 0.3, 0.62, 1], [0.066, 0.064, 0.06, 0.055]);
 
 const _t = new THREE.Vector3();
 const _u = new THREE.Vector3();
@@ -752,44 +914,179 @@ function sleeveFolds(t: number, theta: number) {
   return hang * twist + creases;
 }
 
-/** A point on the wearer's-left sleeve; mirror x for the right. */
+/**
+ * A point on the wearer's-left sleeve below its head; mirror x for the right.
+ * `sink` pulls the cloth in toward the arm (negative lifts it).
+ */
 function sleevePoint(t: number, theta: number, scale: number, out: THREE.Vector3, sink = 0) {
   const tt = clamp(t, 0, 1);
   sleevePath.getPoint(tt, out);
   sleevePath.getTangent(tt, _t);
   _u.copy(X_AXIS).addScaledVector(_t, -X_AXIS.dot(_t)).normalize();
   _w.crossVectors(_t, _u);
-  const cap = tt < CAP ? Math.sqrt(1 - Math.pow(1 - tt / CAP, 2)) : 1;
-  const extra = (sleeveFolds(tt, theta) - sink) * cap;
-  out.addScaledVector(_u, Math.cos(theta) * (sleeveRx(tt) * cap * scale + extra));
-  out.addScaledVector(_w, Math.sin(theta) * (sleeveRz(tt) * cap * scale + extra));
-  if (t > 1) out.addScaledVector(_t, (t - 1) * sleevePath.getLength());
+  const extra = sleeveFolds(tt, theta) - sink;
+  out.addScaledVector(_u, Math.cos(theta) * (sleeveRx(tt) * scale + extra));
+  out.addScaledVector(_w, Math.sin(theta) * (sleeveRz(tt) * scale + extra));
+  if (t > 1) out.addScaledVector(_t, (t - 1) * SLEEVE_LENGTH);
   return out;
 }
 
-/** The hind-arm seam: toward the back, where the cuff buttons sit beside it. */
-const SLEEVE_SEAM = -1.3;
+/** Where the sleeve head gives way to the hanging sleeve: high on the outside of the arm, low under it. */
+const headEndT = (theta: number) => 0.035 + 0.115 * (1 - Math.cos(theta));
 
-function buildSleeveTube(side: 1 | -1, t0: number, t1: number, scale: number, rows: number, seam = false) {
-  const cols = 56;
-  const d = 0.055; // 3 mm either side of the seam, as an angle
+const _h0 = new THREE.Vector3();
+const _h1 = new THREE.Vector3();
+const _h2 = new THREE.Vector3();
+const _h3 = new THREE.Vector3();
+const _ht = new THREE.Vector3();
+const _hd = new THREE.Vector3();
+
+/**
+ * A point on the sleeve head: a curve that starts on the armhole seam,
+ * leaves the body along the line of the shoulder, rolls over the shoulder
+ * point and turns down into the sleeve. `s` runs from 0 at the seam to 1
+ * where the hanging sleeve begins. Returns the length of the curve.
+ */
+function sleeveHeadPoint(theta: number, s: number, out: THREE.Vector3) {
+  const a = armholePY(theta);
+  surface(a.phi, a.y, 0.0006, _h0);
+  const tEnd = headEndT(theta);
+  sleevePoint(tEnd, theta, 1, _h3);
+  sleevePath.getTangent(tEnd, _ht);
+  const c = Math.cos(theta);
+  // out along the shoulder slope at the top, straight down under the arm
+  _hd.set(0.6 + 0.4 * c, -(0.7 - 0.3 * c), 0.15 * Math.sin(theta)).normalize();
+  // how far the head rolls out over the shoulder point before it turns down
+  const roll = 0.006 + (0.012 * (1 + c)) / 2;
+  const span = _h0.distanceTo(_h3);
+  _h1.copy(_h0).addScaledVector(_hd, roll);
+  _h2.copy(_h3).addScaledVector(_ht, -0.42 * span);
+  const u = 1 - s;
+  out
+    .copy(_h0)
+    .multiplyScalar(u * u * u)
+    .addScaledVector(_h1, 3 * u * u * s)
+    .addScaledVector(_h2, 3 * u * s * s)
+    .addScaledVector(_h3, s * s * s);
+  return span;
+}
+
+/** The two seams of a two-piece sleeve: the hind-arm seam behind, the forearm seam in front and under. */
+const HIND_SEAM = -1.25;
+const FORE_SEAM = 2.35;
+/** For turning millimetres round the sleeve into angle. */
+const SLEEVE_R = 0.058;
+const SLEEVE_SEAM_DEPTH = 0.0011;
+
+interface SleeveColumn {
+  theta: number;
+  dip: number;
+  ridge: number;
+  shade: number;
+  /** Signed distance from the hind-arm seam (m), positive on the side that carries the cuff buttons. */
+  hind: number;
+}
+
+/** The columns round a sleeve, closing on the hind-arm seam, with both seams pressed open. */
+function sleeveColumns(): SleeveColumn[] {
+  const cols: SleeveColumn[] = [];
+  const at = (seam: number, o: number) => seam + o / SLEEVE_R;
+  const hindOf = (theta: number) => {
+    const d = ((((theta - HIND_SEAM) % TAU) + TAU + Math.PI) % TAU) - Math.PI;
+    return d * SLEEVE_R;
+  };
+  const seam = (centre: number, profile: typeof PRESSED_SEAM) => {
+    for (const [o, dip, ridge, shade] of profile) {
+      const theta = at(centre, o);
+      cols.push({ theta, dip, ridge, shade, hind: o === 0 && centre > FORE_SEAM ? 0 : hindOf(theta) });
+    }
+  };
+  const run = (a: number, b: number, n: number) => {
+    for (let i = 0; i <= n; i++) {
+      const theta = lerp(a, b, i / n);
+      cols.push({ theta, dip: 0, ridge: 0, shade: 1, hind: hindOf(theta) });
+    }
+  };
+  seam(HIND_SEAM, PRESSED_SEAM.slice(2));
+  run(at(HIND_SEAM, SEAM_CLEAR), at(FORE_SEAM, -SEAM_CLEAR), 36);
+  seam(FORE_SEAM, PRESSED_SEAM);
+  run(at(FORE_SEAM, SEAM_CLEAR), at(HIND_SEAM + TAU, -SEAM_CLEAR), 26);
+  seam(HIND_SEAM + TAU, PRESSED_SEAM.slice(0, 3));
+  return cols;
+}
+
+/**
+ * The cuff vent: for its last 9 cm the hind-arm seam opens into an overlap,
+ * the button side lying over the other with a crisp edge.
+ */
+function ventLift(hind: number) {
+  if (hind > 0.0004) return 0.0014 * (1 - smoothstep(0.004, 0.012, hind));
+  return hind >= -0.0004 ? 0.0006 : 0;
+}
+
+/** The cuff, turned up inside the sleeve: [back from the end (m), sink (m), shade]. */
+const CUFF_TURN: [number, number, number][] = [
+  [0.29 * EDGE_R, 0.29 * EDGE_R, 0.93],
+  [0, EDGE_R, 0.8],
+  [0.29 * EDGE_R, 1.71 * EDGE_R, 0.6],
+  [EDGE_R, 2 * EDGE_R, 0.48],
+  [0.03, 2 * EDGE_R + 0.0004, 0.32],
+];
+
+/**
+ * One sleeve, set into its armhole: the head, rolling over from the armhole
+ * seam; the hanging sleeve with its two seams and its folds; and the cuff,
+ * with its vent, turned up inside.
+ */
+function buildSleeve(side: 1 | -1) {
+  const cols = sleeveColumns();
+  const HEAD = 20;
+  const TUBE = 104;
+  const cuffT = 1 - EDGE_R / SLEEVE_LENGTH;
+  const axisTop = sleevePath.getPoint(0);
   return grid(
-    cols + 3,
-    rows + 1,
+    cols.length,
+    HEAD + TUBE + CUFF_TURN.length,
     (i, j, vert) => {
-      // the first and last columns are the seam itself; the rest run round from it
-      const onSeam = i === 0 || i === cols + 2;
-      const theta = onSeam
-        ? SLEEVE_SEAM + (i === 0 ? 0 : TAU)
-        : SLEEVE_SEAM + d + ((i - 1) / cols) * (TAU - 2 * d);
-      const t = lerp(t0, t1, j / rows);
-      sleevePoint(t, theta, scale, vert.p, seam && onSeam ? 0.0011 : 0);
-      vert.p.x *= side;
-      vert.u = (theta * 0.07) / TILE;
-      vert.v = (t * 0.64) / TILE;
-      // the side of the sleeve that faces the body sits in its shade
+      const col = cols[i];
+      const { theta } = col;
+      const tEnd = headEndT(theta);
+      const seamOff = (col.ridge * RIDGE - col.dip) * SLEEVE_SEAM_DEPTH;
       const facingBody = Math.pow(Math.max(0, -Math.cos(theta)), 1.3);
-      vert.c = (1 - 0.5 * facingBody * smoothstep(0.06, 0.2, t)) * (seam && onSeam ? 0.82 : 1);
+      let shade = col.shade;
+      let along: number;
+      if (j < HEAD) {
+        const s = Math.pow(j / HEAD, 1.25);
+        const span = sleeveHeadPoint(theta, s, vert.p);
+        // the seams run up to the armhole
+        _hd.copy(vert.p).sub(axisTop).normalize();
+        vert.p.addScaledVector(_hd, seamOff * smoothstep(0, 0.3, s));
+        along = tEnd * SLEEVE_LENGTH - (1 - s) * span;
+        // the armhole seam itself, and the shade of the armpit under the head
+        shade *= (j === 0 ? 0.66 : j === 1 ? 0.86 : 1) * (1 - 0.45 * facingBody * s);
+      } else {
+        let t: number;
+        let sink: number;
+        if (j < HEAD + TUBE) {
+          t = lerp(tEnd, cuffT, (j - HEAD) / (TUBE - 1));
+          sink = 0;
+        } else {
+          const [back, depth, sh] = CUFF_TURN[j - HEAD - TUBE];
+          t = 1 - back / SLEEVE_LENGTH;
+          sink = depth;
+          shade *= sh;
+        }
+        const vent = col.hind > -0.008 && col.hind < 0.014 ? smoothstep(0.82, 0.86, t) : 0;
+        const lift = lerp(seamOff, ventLift(col.hind), vent);
+        if (vent > 0 && Math.abs(col.hind) <= 0.0009) shade *= lerp(1, 0.62 / col.shade, vent);
+        sleevePoint(t, theta, 1, vert.p, sink - lift);
+        along = t * SLEEVE_LENGTH;
+        shade *= 1 - 0.45 * facingBody;
+      }
+      vert.p.x *= side;
+      vert.u = (theta * 0.062) / TILE;
+      vert.v = along / TILE;
+      vert.c = shade;
     },
     side === -1,
     true,
@@ -797,15 +1094,30 @@ function buildSleeveTube(side: 1 | -1, t0: number, t1: number, scale: number, ro
 }
 
 function buildSleeves() {
-  return mergeGeometries([buildSleeveTube(1, 0, 1, 1, 110, true), buildSleeveTube(-1, 0, 1, 1, 110, true)])!;
+  return mergeGeometries([buildSleeve(1), buildSleeve(-1)])!;
+}
+
+/** A plain tube round the sleeve's axis: the shirt cuff showing below the jacket's. */
+function buildTube(side: 1 | -1, t0: number, t1: number, scale: number, rows: number) {
+  const cols = 48;
+  return grid(
+    cols + 1,
+    rows + 1,
+    (i, j, vert) => {
+      const theta = (i / cols) * TAU;
+      const t = lerp(t0, t1, j / rows);
+      sleevePoint(t, theta, scale, vert.p);
+      vert.p.x *= side;
+      vert.u = (theta * 0.05) / TILE;
+      vert.v = (t * SLEEVE_LENGTH) / TILE;
+    },
+    side === -1,
+    true,
+  );
 }
 
 function buildShirtCuffs() {
-  const parts: THREE.BufferGeometry[] = [];
-  for (const side of [1, -1] as const) {
-    parts.push(buildSleeveTube(side, 0.95, 1.02, 0.9, 3));
-  }
-  return mergeGeometries(parts)!;
+  return mergeGeometries([buildTube(1, 0.95, 1.025, 0.86, 4), buildTube(-1, 0.95, 1.025, 0.86, 4)])!;
 }
 
 function buildCuffEnds() {
@@ -818,7 +1130,7 @@ function buildCuffEnds() {
       2,
       (i, j, vert) => {
         if (j === 0) vert.p.copy(centre);
-        else sleevePoint(0.99, (i / 24) * Math.PI * 2, 0.9, vert.p);
+        else sleevePoint(0.99, (i / 24) * TAU, 0.84, vert.p);
         vert.p.x *= side;
         vert.u = 0;
         vert.v = 0;

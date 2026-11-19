@@ -208,11 +208,30 @@ pattern.
 the sleeves twist as they fall and crease inside the elbow, and the surface
 keeps the slight unevenness of pressed cloth (`geometry.ts`).
 
-**Cloth is sewn.** The centre-back seam, side seams, front darts, shoulder
-seams and hind-arm sleeve seams are real creases in the surface. Lapels,
-collar and pocket flaps carry a line of edge stitching, and the left lapel
-has its buttonhole. Shade is painted in where one layer hangs over another
-(under the arms, inside the fronts).
+**Sleeves are set in, as a tailor sets them.** The body has a real armhole:
+a teardrop-shaped loop on its side, narrow at the shoulder point and fuller
+under the arm. Each sleeve starts on that seam. Its head leaves the body
+along the line of the shoulder, rolls over the shoulder point and turns down
+into the hanging sleeve, so the shoulder flows into the arm the way it does
+on a finished jacket. The sleeve is cut in two pieces, with a hind-arm seam
+behind and a forearm seam in front. For its last 9 cm the hind-arm seam opens
+into the cuff vent, where the button side laps over the other.
+
+**Seams are pressed, not drawn.** Every seam (centre back, sides, front
+darts, shoulders, both sleeve seams, the armhole) is a fine valley in the
+surface with the low ridge either side that pressed-open seam allowances
+leave under the cloth. Shade is painted in where one layer hangs over
+another: around the armhole under the sleeve head, under the arms, inside
+the fronts.
+
+**Edges have thickness.** The front edges, the hem and the cuffs are turned:
+the cloth rounds over a 2 mm radius and continues underneath as the facing,
+hem or cuff turn-up. The fronts carry a line of pick stitching 6 mm in.
+Lapels, collar and pocket flaps have the same rounded edge, a little finer,
+with their own line of edge stitching; the left lapel has its buttonhole.
+
+The internal studio page (`/studio`) takes `yaw`, `dist`, `camX` and `camY`
+in the query string, for checking any of this up close.
 
 - **Stage:** black, no visible floor. The form has a linen-covered neck, a
   brass cap and a brass pole.

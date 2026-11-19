@@ -205,7 +205,7 @@ export function getLine(id: LineId) {
  * scripts/render-stills.mjs) whenever the suit model changes, so browsers and
  * image caches never show an old render.
  */
-export const STILLS = "/suits/v2";
+export const STILLS = "/suits/v3";
 
 export function productImage(slug: string, view: "full" | "detail" = "full") {
   return `${STILLS}/${slug}${view === "detail" ? "-detail" : ""}.webp`;

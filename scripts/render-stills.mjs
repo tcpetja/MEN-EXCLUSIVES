@@ -4,7 +4,7 @@
  *   npm run dev            (in another terminal)
  *   npm run render:stills  [-- --only=<slug>] [--base=http://localhost:3000]
  *
- * Writes public/suits/v2/<slug>.webp, <slug>-detail.webp and hero.webp.
+ * Writes public/suits/v3/<slug>.webp, <slug>-detail.webp and hero.webp.
  * Product data is read from the running app (/api/catalogue), so the stills
  * always match lib/products.ts.
  */
@@ -19,7 +19,7 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // keep in step with STILLS in lib/products.ts
-const outDir = path.join(root, "public", "suits", "v2");
+const outDir = path.join(root, "public", "suits", "v3");
 const arg = (name, fallback) =>
   process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? fallback;
 const base = arg("base", "http://localhost:3000");
